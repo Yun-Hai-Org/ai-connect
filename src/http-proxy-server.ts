@@ -791,16 +791,12 @@ function connectViaUpstreamWithFailover(
   }
 
   // Build candidate list: primary, then fallbacks
-  if (upstreamName) {
-    candidates.push(upstreamName);
-  } else {
-    // Use the first upstream from the pool
-    const allStates = deps.upstreamPool.getAllStates();
-    if (allStates.length > 0) {
-      candidates.push(allStates[0].entry.name);
-    }
-  }
+  // Use the healthy upstream's name as the primary candidate
+  // This ensures we try the actually healthy upstream first
+  const primaryCandidate = upstreamName ?? healthyState.entry.name;
+  candidates.push(primaryCandidate);
 
+  // Add fallback chain if specified and different from primary
   if (fallbackChain) {
     for (const fb of fallbackChain) {
       if (!candidates.includes(fb)) {
@@ -809,8 +805,8 @@ function connectViaUpstreamWithFailover(
     }
   }
 
-  // If no candidates, use the healthy one we found
-  if (candidates.length === 0) {
+  // If healthy upstream is different from primary and not in fallback chain, add it
+  if (!candidates.includes(healthyState.entry.name)) {
     candidates.push(healthyState.entry.name);
   }
 

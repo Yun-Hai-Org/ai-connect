@@ -68,6 +68,16 @@ export class UpstreamPool {
       }
     }
 
+    // If primary is unhealthy and no fallback chain specified (or all fallbacks unhealthy),
+    // try any other healthy upstream as last resort
+    for (const name of this.orderedNames) {
+      if (name === targetName) continue; // Skip the primary we already checked
+      const state = this.states.get(name);
+      if (state && state.status !== "unhealthy") {
+        return state;
+      }
+    }
+
     // All candidates are unhealthy or not found
     return null;
   }

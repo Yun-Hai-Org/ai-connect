@@ -614,17 +614,12 @@ function connectViaUpstreamWithFailover(
     return;
   }
 
-  // Build candidate list
-  const candidates: string[] = [];
-  if (upstreamName) {
-    candidates.push(upstreamName);
-  } else {
-    const allStates = deps.upstreamPool.getAllStates();
-    if (allStates.length > 0) {
-      candidates.push(allStates[0].entry.name);
-    }
-  }
+  // Build candidate list: primary, then fallbacks
+  // Use the healthy upstream's name as the primary candidate
+  const primaryCandidate = upstreamName ?? healthyState.entry.name;
+  candidates.push(primaryCandidate);
 
+  // Add fallback chain if specified and different from primary
   if (fallbackChain) {
     for (const fb of fallbackChain) {
       if (!candidates.includes(fb)) {
@@ -633,7 +628,8 @@ function connectViaUpstreamWithFailover(
     }
   }
 
-  if (candidates.length === 0) {
+  // If healthy upstream is different from primary and not in fallback chain, add it
+  if (!candidates.includes(healthyState.entry.name)) {
     candidates.push(healthyState.entry.name);
   }
 

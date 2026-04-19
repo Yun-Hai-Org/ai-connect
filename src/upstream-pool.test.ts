@@ -204,6 +204,35 @@ describe("UpstreamPool", () => {
       expect(result).not.toBeNull();
       expect(result!.entry.name).toBe("backup");
     });
+
+    test("auto-fallback to any healthy upstream when primary is unhealthy and no fallback specified", () => {
+      const pool = new UpstreamPool([
+        makeEntry("first"),
+        makeEntry("second"),
+        makeEntry("third"),
+      ]);
+      pool.updateStatus("first", "unhealthy");
+      pool.updateStatus("second", "healthy");
+      pool.updateStatus("third", "unhealthy");
+      // No fallback chain specified, should auto-fallback to "second"
+      const result = pool.getHealthyUpstream("first");
+      expect(result).not.toBeNull();
+      expect(result!.entry.name).toBe("second");
+    });
+
+    test("auto-fallback when default upstream is unhealthy and no fallback chain", () => {
+      const pool = new UpstreamPool([
+        makeEntry("gateway"),
+        makeEntry("remote"),
+      ]);
+      pool.updateStatus("gateway", "unhealthy");
+      pool.updateStatus("remote", "healthy");
+      // No name specified, default is "gateway" which is unhealthy
+      // Should auto-fallback to "remote"
+      const result = pool.getHealthyUpstream();
+      expect(result).not.toBeNull();
+      expect(result!.entry.name).toBe("remote");
+    });
   });
 
   describe("getAllStates", () => {
