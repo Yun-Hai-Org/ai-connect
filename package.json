@@ -1,0 +1,15 @@
+{
+  "name": "ai-connect",
+  "version": "0.1.0",
+  "description": "Local proxy converter - converts upstream HTTPS/HTTP/SOCKS5 proxies into local HTTP/SOCKS5 proxy services",
+  "type": "module",
+  "module": "src/index.ts",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "fast-check": "^3.23.2",
+    "@types/bun": "latest"
+  }
+}
