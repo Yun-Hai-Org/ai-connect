@@ -31,3 +31,9 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Tooling & runtime artifacts
+.claude/
+.kiro/
+ai-connect.pid
+logs/
