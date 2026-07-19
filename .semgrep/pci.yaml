@@ -1,0 +1,3 @@
+# PCI Semgrep configuration (minimal placeholder)
+# Extend with actual security rules as needed.
+rules: []
