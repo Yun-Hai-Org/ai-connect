@@ -113,8 +113,12 @@ function buildSocks5Reply(replyCode: number): Buffer {
     replyCode,
     0x00, // reserved
     SOCKS5_ATYP_IPV4,
-    0, 0, 0, 0, // bind address
-    0, 0,        // bind port
+    0,
+    0,
+    0,
+    0, // bind address
+    0,
+    0, // bind port
   ]);
 }
 
@@ -127,7 +131,10 @@ function buildUpstreamSocks5Greeting(needsAuth: boolean): Buffer {
   return Buffer.from([0x05, 0x01, 0x00]);
 }
 
-function buildUpstreamSocks5AuthRequest(username: string, password: string): Buffer {
+function buildUpstreamSocks5AuthRequest(
+  username: string,
+  password: string,
+): Buffer {
   const userBuf = Buffer.from(username, "utf-8");
   const passBuf = Buffer.from(password, "utf-8");
   const buf = Buffer.alloc(3 + userBuf.length + passBuf.length);
@@ -154,8 +161,13 @@ function buildUpstreamSocks5ConnectRequest(host: string, port: number): Buffer {
 
 // --- Proxy-Authorization Header ---
 
-function buildProxyAuthHeader(auth: { username: string; password: string }): string {
-  const encoded = Buffer.from(`${auth.username}:${auth.password}`).toString("base64");
+function buildProxyAuthHeader(auth: {
+  username: string;
+  password: string;
+}): string {
+  const encoded = Buffer.from(`${auth.username}:${auth.password}`).toString(
+    "base64",
+  );
   return `Basic ${encoded}`;
 }
 
@@ -238,14 +250,14 @@ function parseSocks5Request(data: Buffer): ParsedRequest | null {
   return { version, command, addressType, address, port, totalLength };
 }
 
-
 // ============================================================================
 // SOCKS5ProxyServer Implementation
 // ============================================================================
 
 export class SOCKS5ProxyServer {
   private deps: SOCKS5ProxyDependencies;
-  private server: { stop(closeActiveConnections?: boolean): void } | null = null;
+  private server: { stop(closeActiveConnections?: boolean): void } | null =
+    null;
   private config: AppConfig | null = null;
 
   constructor(deps: SOCKS5ProxyDependencies) {
@@ -271,9 +283,13 @@ export class SOCKS5ProxyServer {
               remoteAddr !== "::1" &&
               remoteAddr !== "::ffff:127.0.0.1"
             ) {
-              deps.logger.warn("security", `Rejected non-loopback SOCKS5 connection from ${remoteAddr}`, {
-                source_ip: remoteAddr,
-              });
+              deps.logger.warn(
+                "security",
+                `Rejected non-loopback SOCKS5 connection from ${remoteAddr}`,
+                {
+                  source_ip: remoteAddr,
+                },
+              );
               socket.end();
               return;
             }
@@ -327,9 +343,13 @@ export class SOCKS5ProxyServer {
           error(socket, error) {
             const state = socket.data;
             if (!state) return;
-            deps.logger.error("connection", `SOCKS5 client connection error: ${error.message}`, {
-              connection_id: state.id,
-            });
+            deps.logger.error(
+              "connection",
+              `SOCKS5 client connection error: ${error.message}`,
+              {
+                connection_id: state.id,
+              },
+            );
             cleanupConnection(state, deps);
           },
 
@@ -339,14 +359,23 @@ export class SOCKS5ProxyServer {
         },
       });
 
-      deps.logger.info("server", `SOCKS5 proxy server listening on ${host}:${port}`, {
-        host,
-        port,
-      });
+      deps.logger.info(
+        "server",
+        `SOCKS5 proxy server listening on ${host}:${port}`,
+        {
+          host,
+          port,
+        },
+      );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (message.includes("EADDRINUSE") || message.includes("address already in use")) {
-        throw new Error(`Port ${port} is already in use. Cannot start SOCKS5 proxy server.`);
+      if (
+        message.includes("EADDRINUSE") ||
+        message.includes("address already in use")
+      ) {
+        throw new Error(
+          `Port ${port} is already in use. Cannot start SOCKS5 proxy server.`,
+        );
       }
       throw err;
     }
@@ -365,15 +394,22 @@ export class SOCKS5ProxyServer {
 // SOCKS5 Greeting Handling
 // ============================================================================
 
-function handleGreeting(state: ClientState, deps: SOCKS5ProxyDependencies): void {
+function handleGreeting(
+  state: ClientState,
+  deps: SOCKS5ProxyDependencies,
+): void {
   const greeting = parseGreeting(state.buffer);
   if (!greeting) return; // Need more data
 
   // Validate version
   if (greeting.version !== SOCKS5_VERSION) {
-    deps.logger.warn("socks5", `Invalid SOCKS5 version: 0x${greeting.version.toString(16)}`, {
-      connection_id: state.id,
-    });
+    deps.logger.warn(
+      "socks5",
+      `Invalid SOCKS5 version: 0x${greeting.version.toString(16)}`,
+      {
+        connection_id: state.id,
+      },
+    );
     state.clientSocket.end();
     state.phase = "closed";
     return;
@@ -386,7 +422,9 @@ function handleGreeting(state: ClientState, deps: SOCKS5ProxyDependencies): void
       connection_id: state.id,
       methods: greeting.methods,
     });
-    state.clientSocket.write(Buffer.from([SOCKS5_VERSION, SOCKS5_AUTH_NO_ACCEPTABLE]));
+    state.clientSocket.write(
+      Buffer.from([SOCKS5_VERSION, SOCKS5_AUTH_NO_ACCEPTABLE]),
+    );
     state.clientSocket.end();
     state.phase = "closed";
     return;
@@ -419,9 +457,13 @@ function handleRequest(
 
   // Validate version
   if (request.version !== SOCKS5_VERSION) {
-    deps.logger.warn("socks5", `Invalid SOCKS5 request version: 0x${request.version.toString(16)}`, {
-      connection_id: state.id,
-    });
+    deps.logger.warn(
+      "socks5",
+      `Invalid SOCKS5 request version: 0x${request.version.toString(16)}`,
+      {
+        connection_id: state.id,
+      },
+    );
     state.clientSocket.write(buildSocks5Reply(SOCKS5_REP_GENERAL_FAILURE));
     state.clientSocket.end();
     state.phase = "closed";
@@ -429,19 +471,30 @@ function handleRequest(
   }
 
   // Reject unsupported commands (BIND, UDP)
-  if (request.command === SOCKS5_CMD_BIND || request.command === SOCKS5_CMD_UDP) {
-    deps.logger.warn("socks5", `Unsupported SOCKS5 command: 0x${request.command.toString(16)}`, {
-      connection_id: state.id,
-      command: request.command,
-    });
-    state.clientSocket.write(buildSocks5Reply(SOCKS5_REP_COMMAND_NOT_SUPPORTED));
+  if (
+    request.command === SOCKS5_CMD_BIND ||
+    request.command === SOCKS5_CMD_UDP
+  ) {
+    deps.logger.warn(
+      "socks5",
+      `Unsupported SOCKS5 command: 0x${request.command.toString(16)}`,
+      {
+        connection_id: state.id,
+        command: request.command,
+      },
+    );
+    state.clientSocket.write(
+      buildSocks5Reply(SOCKS5_REP_COMMAND_NOT_SUPPORTED),
+    );
     state.clientSocket.end();
     state.phase = "closed";
     return;
   }
 
   if (request.command !== SOCKS5_CMD_CONNECT) {
-    state.clientSocket.write(buildSocks5Reply(SOCKS5_REP_COMMAND_NOT_SUPPORTED));
+    state.clientSocket.write(
+      buildSocks5Reply(SOCKS5_REP_COMMAND_NOT_SUPPORTED),
+    );
     state.clientSocket.end();
     state.phase = "closed";
     return;
@@ -460,7 +513,9 @@ function handleRequest(
 
   if (routeMatch.action === "reject") {
     logRequest(state, deps, SOCKS5_REP_CONNECTION_NOT_ALLOWED);
-    state.clientSocket.write(buildSocks5Reply(SOCKS5_REP_CONNECTION_NOT_ALLOWED));
+    state.clientSocket.write(
+      buildSocks5Reply(SOCKS5_REP_CONNECTION_NOT_ALLOWED),
+    );
     state.clientSocket.end();
     state.phase = "closed";
     return;
@@ -488,7 +543,6 @@ function handleRequest(
   );
 }
 
-
 // ============================================================================
 // Direct Connection
 // ============================================================================
@@ -500,9 +554,13 @@ function connectDirect(
   deps: SOCKS5ProxyDependencies,
 ): void {
   const timeout = setTimeout(() => {
-    deps.logger.warn("connection", `Direct connection to ${host}:${port} timed out (SOCKS5)`, {
-      connection_id: state.id,
-    });
+    deps.logger.warn(
+      "connection",
+      `Direct connection to ${host}:${port} timed out (SOCKS5)`,
+      {
+        connection_id: state.id,
+      },
+    );
     state.clientSocket.write(buildSocks5Reply(SOCKS5_REP_TTL_EXPIRED));
     state.clientSocket.end();
     cleanupConnection(state, deps);
@@ -538,13 +596,19 @@ function connectDirect(
           upState.clientState.bytesDown += data.byteLength;
           try {
             upState.clientState.clientSocket.write(data);
-          } catch { /* client gone */ }
+          } catch {
+            /* client gone */
+          }
         },
 
         close(upstreamSocket) {
           const upState = upstreamSocket.data;
           if (upState.clientState.phase !== "closed") {
-            try { upState.clientState.clientSocket.end(); } catch { /* ignore */ }
+            try {
+              upState.clientState.clientSocket.end();
+            } catch {
+              /* ignore */
+            }
             cleanupConnection(upState.clientState, deps);
           }
         },
@@ -552,14 +616,22 @@ function connectDirect(
         error(upstreamSocket, error) {
           clearTimeout(timeout);
           const upState = upstreamSocket.data;
-          deps.logger.error("connection", `Direct connection error to ${host}:${port} (SOCKS5): ${error.message}`, {
-            connection_id: upState.clientState.id,
-          });
+          deps.logger.error(
+            "connection",
+            `Direct connection error to ${host}:${port} (SOCKS5): ${error.message}`,
+            {
+              connection_id: upState.clientState.id,
+            },
+          );
           if (upState.clientState.phase !== "closed") {
             try {
-              upState.clientState.clientSocket.write(buildSocks5Reply(SOCKS5_REP_HOST_UNREACHABLE));
+              upState.clientState.clientSocket.write(
+                buildSocks5Reply(SOCKS5_REP_HOST_UNREACHABLE),
+              );
               upState.clientState.clientSocket.end();
-            } catch { /* ignore */ }
+            } catch {
+              /* ignore */
+            }
             cleanupConnection(upState.clientState, deps);
           }
         },
@@ -576,9 +648,13 @@ function connectDirect(
   } catch (err) {
     clearTimeout(timeout);
     const message = err instanceof Error ? err.message : String(err);
-    deps.logger.error("connection", `Failed to connect directly to ${host}:${port} (SOCKS5): ${message}`, {
-      connection_id: state.id,
-    });
+    deps.logger.error(
+      "connection",
+      `Failed to connect directly to ${host}:${port} (SOCKS5): ${message}`,
+      {
+        connection_id: state.id,
+      },
+    );
     state.clientSocket.write(buildSocks5Reply(SOCKS5_REP_HOST_UNREACHABLE));
     state.clientSocket.end();
     cleanupConnection(state, deps);
@@ -600,13 +676,20 @@ function connectViaUpstreamWithFailover(
 ): void {
   const attempts: { name: string; reason: string }[] = [];
 
-  const healthyState = deps.upstreamPool.getHealthyUpstream(upstreamName, fallbackChain);
+  const healthyState = deps.upstreamPool.getHealthyUpstream(
+    upstreamName,
+    fallbackChain,
+  );
 
   if (!healthyState) {
-    deps.logger.error("upstream", "No healthy upstream proxy available (SOCKS5)", {
-      connection_id: state.id,
-      target: `${targetHost}:${targetPort}`,
-    });
+    deps.logger.error(
+      "upstream",
+      "No healthy upstream proxy available (SOCKS5)",
+      {
+        connection_id: state.id,
+        target: `${targetHost}:${targetPort}`,
+      },
+    );
     state.clientSocket.write(buildSocks5Reply(SOCKS5_REP_GENERAL_FAILURE));
     state.clientSocket.end();
     state.phase = "closed";
@@ -617,6 +700,7 @@ function connectViaUpstreamWithFailover(
   // Build candidate list: primary, then fallbacks
   // Use the healthy upstream's name as the primary candidate
   const primaryCandidate = upstreamName ?? healthyState.entry.name;
+  const candidates: string[] = [];
   candidates.push(primaryCandidate);
 
   // Add fallback chain if specified and different from primary
@@ -674,14 +758,27 @@ function tryNextUpstream(
   if (!upstreamState || upstreamState.status === "unhealthy") {
     attempts.push({ name: candidateName, reason: "unhealthy" });
     if (index > 0) {
-      deps.logger.warn("failover", `Upstream failover (SOCKS5): ${candidates[index - 1]} -> ${candidateName} (skipped: unhealthy)`, {
-        from_upstream: candidates[index - 1],
-        to_upstream: candidateName,
-        failure_reason: "unhealthy",
-        target: `${targetHost}:${targetPort}`,
-      });
+      deps.logger.warn(
+        "failover",
+        `Upstream failover (SOCKS5): ${candidates[index - 1]} -> ${candidateName} (skipped: unhealthy)`,
+        {
+          from_upstream: candidates[index - 1],
+          to_upstream: candidateName,
+          failure_reason: "unhealthy",
+          target: `${targetHost}:${targetPort}`,
+        },
+      );
     }
-    tryNextUpstream(state, targetHost, targetPort, deps, config, candidates, index + 1, attempts);
+    tryNextUpstream(
+      state,
+      targetHost,
+      targetPort,
+      deps,
+      config,
+      candidates,
+      index + 1,
+      attempts,
+    );
     return;
   }
 
@@ -694,30 +791,63 @@ function tryNextUpstream(
     deps.connectionManager.release(state.id);
 
     if (index + 1 < candidates.length) {
-      deps.logger.warn("failover", `Upstream failover (SOCKS5): ${upstream.name} -> ${candidates[index + 1]}`, {
-        from_upstream: upstream.name,
-        to_upstream: candidates[index + 1],
-        failure_reason: reason,
-        target: `${targetHost}:${targetPort}`,
-      });
+      deps.logger.warn(
+        "failover",
+        `Upstream failover (SOCKS5): ${upstream.name} -> ${candidates[index + 1]}`,
+        {
+          from_upstream: upstream.name,
+          to_upstream: candidates[index + 1],
+          failure_reason: reason,
+          target: `${targetHost}:${targetPort}`,
+        },
+      );
     }
 
-    tryNextUpstream(state, targetHost, targetPort, deps, config, candidates, index + 1, attempts);
+    tryNextUpstream(
+      state,
+      targetHost,
+      targetPort,
+      deps,
+      config,
+      candidates,
+      index + 1,
+      attempts,
+    );
   };
 
   switch (upstream.protocol) {
     case "https":
-      connectViaHTTPSUpstream(state, upstream, targetHost, targetPort, deps, onFailure);
+      connectViaHTTPSUpstream(
+        state,
+        upstream,
+        targetHost,
+        targetPort,
+        deps,
+        onFailure,
+      );
       break;
     case "http":
-      connectViaHTTPUpstream(state, upstream, targetHost, targetPort, deps, onFailure);
+      connectViaHTTPUpstream(
+        state,
+        upstream,
+        targetHost,
+        targetPort,
+        deps,
+        onFailure,
+      );
       break;
     case "socks5":
-      connectViaSOCKS5Upstream(state, upstream, targetHost, targetPort, deps, onFailure);
+      connectViaSOCKS5Upstream(
+        state,
+        upstream,
+        targetHost,
+        targetPort,
+        deps,
+        onFailure,
+      );
       break;
   }
 }
-
 
 // ============================================================================
 // HTTPS Upstream Connection
@@ -776,7 +906,10 @@ function connectViaHTTPSUpstream(
             const headerEndIdx = responseStr.indexOf("\r\n\r\n");
             if (headerEndIdx === -1) return; // Need more data
 
-            const statusLine = responseStr.substring(0, responseStr.indexOf("\r\n"));
+            const statusLine = responseStr.substring(
+              0,
+              responseStr.indexOf("\r\n"),
+            );
             const statusCode = parseInt(statusLine.split(" ")[1], 10);
 
             if (statusCode === 200) {
@@ -784,11 +917,15 @@ function connectViaHTTPSUpstream(
               upState.clientState.phase = "tunneling";
 
               // Send SOCKS5 success reply to client
-              upState.clientState.clientSocket.write(buildSocks5Reply(SOCKS5_REP_SUCCESS));
+              upState.clientState.clientSocket.write(
+                buildSocks5Reply(SOCKS5_REP_SUCCESS),
+              );
               logRequest(upState.clientState, deps, SOCKS5_REP_SUCCESS);
 
               // Forward any data after the CONNECT response headers
-              const remaining = upState.connectResponseBuffer.subarray(headerEndIdx + 4);
+              const remaining = upState.connectResponseBuffer.subarray(
+                headerEndIdx + 4,
+              );
               if (remaining.length > 0) {
                 upState.clientState.bytesDown += remaining.byteLength;
                 upState.clientState.clientSocket.write(remaining);
@@ -796,13 +933,18 @@ function connectViaHTTPSUpstream(
 
               // Forward any buffered client data
               if (upState.clientState.buffer.length > 0) {
-                upState.clientState.bytesUp += upState.clientState.buffer.byteLength;
+                upState.clientState.bytesUp +=
+                  upState.clientState.buffer.byteLength;
                 upstreamSocket.write(upState.clientState.buffer);
                 upState.clientState.buffer = Buffer.alloc(0);
               }
             } else {
               onFailure(`upstream returned ${statusCode}`);
-              try { upstreamSocket.end(); } catch { /* ignore */ }
+              try {
+                upstreamSocket.end();
+              } catch {
+                /* ignore */
+              }
             }
             return;
           }
@@ -811,13 +953,19 @@ function connectViaHTTPSUpstream(
           upState.clientState.bytesDown += data.byteLength;
           try {
             upState.clientState.clientSocket.write(data);
-          } catch { /* client gone */ }
+          } catch {
+            /* client gone */
+          }
         },
 
         close(upstreamSocket) {
           const upState = upstreamSocket.data;
           if (upState.clientState.phase !== "closed") {
-            try { upState.clientState.clientSocket.end(); } catch { /* ignore */ }
+            try {
+              upState.clientState.clientSocket.end();
+            } catch {
+              /* ignore */
+            }
             cleanupConnection(upState.clientState, deps);
           }
         },
@@ -825,15 +973,26 @@ function connectViaHTTPSUpstream(
         error(upstreamSocket, error) {
           clearTimeout(timeout);
           const upState = upstreamSocket.data;
-          if (upState.phase === "waiting-connect-response" || upState.phase === "connecting") {
+          if (
+            upState.phase === "waiting-connect-response" ||
+            upState.phase === "connecting"
+          ) {
             onFailure(error.message);
           } else {
-            deps.logger.error("connection", `HTTPS upstream error (SOCKS5): ${error.message}`, {
-              connection_id: upState.clientState.id,
-              upstream: upstream.name,
-            });
+            deps.logger.error(
+              "connection",
+              `HTTPS upstream error (SOCKS5): ${error.message}`,
+              {
+                connection_id: upState.clientState.id,
+                upstream: upstream.name,
+              },
+            );
             if (upState.clientState.phase !== "closed") {
-              try { upState.clientState.clientSocket.end(); } catch { /* ignore */ }
+              try {
+                upState.clientState.clientSocket.end();
+              } catch {
+                /* ignore */
+              }
               cleanupConnection(upState.clientState, deps);
             }
           }
@@ -915,7 +1074,10 @@ function connectViaHTTPUpstream(
             const headerEndIdx = responseStr.indexOf("\r\n\r\n");
             if (headerEndIdx === -1) return;
 
-            const statusLine = responseStr.substring(0, responseStr.indexOf("\r\n"));
+            const statusLine = responseStr.substring(
+              0,
+              responseStr.indexOf("\r\n"),
+            );
             const statusCode = parseInt(statusLine.split(" ")[1], 10);
 
             if (statusCode === 200) {
@@ -923,10 +1085,14 @@ function connectViaHTTPUpstream(
               upState.clientState.phase = "tunneling";
 
               // Send SOCKS5 success reply to client
-              upState.clientState.clientSocket.write(buildSocks5Reply(SOCKS5_REP_SUCCESS));
+              upState.clientState.clientSocket.write(
+                buildSocks5Reply(SOCKS5_REP_SUCCESS),
+              );
               logRequest(upState.clientState, deps, SOCKS5_REP_SUCCESS);
 
-              const remaining = upState.connectResponseBuffer.subarray(headerEndIdx + 4);
+              const remaining = upState.connectResponseBuffer.subarray(
+                headerEndIdx + 4,
+              );
               if (remaining.length > 0) {
                 upState.clientState.bytesDown += remaining.byteLength;
                 upState.clientState.clientSocket.write(remaining);
@@ -934,13 +1100,18 @@ function connectViaHTTPUpstream(
 
               // Forward any buffered client data
               if (upState.clientState.buffer.length > 0) {
-                upState.clientState.bytesUp += upState.clientState.buffer.byteLength;
+                upState.clientState.bytesUp +=
+                  upState.clientState.buffer.byteLength;
                 upstreamSocket.write(upState.clientState.buffer);
                 upState.clientState.buffer = Buffer.alloc(0);
               }
             } else {
               onFailure(`upstream returned ${statusCode}`);
-              try { upstreamSocket.end(); } catch { /* ignore */ }
+              try {
+                upstreamSocket.end();
+              } catch {
+                /* ignore */
+              }
             }
             return;
           }
@@ -949,13 +1120,19 @@ function connectViaHTTPUpstream(
           upState.clientState.bytesDown += data.byteLength;
           try {
             upState.clientState.clientSocket.write(data);
-          } catch { /* client gone */ }
+          } catch {
+            /* client gone */
+          }
         },
 
         close(upstreamSocket) {
           const upState = upstreamSocket.data;
           if (upState.clientState.phase !== "closed") {
-            try { upState.clientState.clientSocket.end(); } catch { /* ignore */ }
+            try {
+              upState.clientState.clientSocket.end();
+            } catch {
+              /* ignore */
+            }
             cleanupConnection(upState.clientState, deps);
           }
         },
@@ -963,15 +1140,26 @@ function connectViaHTTPUpstream(
         error(upstreamSocket, error) {
           clearTimeout(timeout);
           const upState = upstreamSocket.data;
-          if (upState.phase === "waiting-connect-response" || upState.phase === "connecting") {
+          if (
+            upState.phase === "waiting-connect-response" ||
+            upState.phase === "connecting"
+          ) {
             onFailure(error.message);
           } else {
-            deps.logger.error("connection", `HTTP upstream error (SOCKS5): ${error.message}`, {
-              connection_id: upState.clientState.id,
-              upstream: upstream.name,
-            });
+            deps.logger.error(
+              "connection",
+              `HTTP upstream error (SOCKS5): ${error.message}`,
+              {
+                connection_id: upState.clientState.id,
+                upstream: upstream.name,
+              },
+            );
             if (upState.clientState.phase !== "closed") {
-              try { upState.clientState.clientSocket.end(); } catch { /* ignore */ }
+              try {
+                upState.clientState.clientSocket.end();
+              } catch {
+                /* ignore */
+              }
               cleanupConnection(upState.clientState, deps);
             }
           }
@@ -991,7 +1179,6 @@ function connectViaHTTPUpstream(
     onFailure(err instanceof Error ? err.message : String(err));
   }
 }
-
 
 // ============================================================================
 // SOCKS5 Upstream Connection
@@ -1052,31 +1239,56 @@ function connectViaSOCKS5Upstream(
             upState.buffer = upState.buffer.subarray(2);
 
             if (version !== 0x05) {
-              onFailure(`SOCKS5 upstream handshake failed: invalid version 0x${version.toString(16)}`);
-              try { upstreamSocket.end(); } catch { /* ignore */ }
+              onFailure(
+                `SOCKS5 upstream handshake failed: invalid version 0x${version.toString(16)}`,
+              );
+              try {
+                upstreamSocket.end();
+              } catch {
+                /* ignore */
+              }
               return;
             }
 
             if (method === 0x02 && needsAuth) {
               upState.phase = "socks5-auth";
-              upstreamSocket.write(buildUpstreamSocks5AuthRequest(upstream.auth!.username, upstream.auth!.password));
+              upstreamSocket.write(
+                buildUpstreamSocks5AuthRequest(
+                  upstream.auth!.username,
+                  upstream.auth!.password,
+                ),
+              );
               return;
             }
 
             if (method === 0x00) {
               upState.phase = "socks5-connect";
-              upstreamSocket.write(buildUpstreamSocks5ConnectRequest(targetHost, targetPort));
+              upstreamSocket.write(
+                buildUpstreamSocks5ConnectRequest(targetHost, targetPort),
+              );
               return;
             }
 
             if (method === 0xff) {
-              onFailure("SOCKS5 upstream handshake failed: no acceptable auth method");
-              try { upstreamSocket.end(); } catch { /* ignore */ }
+              onFailure(
+                "SOCKS5 upstream handshake failed: no acceptable auth method",
+              );
+              try {
+                upstreamSocket.end();
+              } catch {
+                /* ignore */
+              }
               return;
             }
 
-            onFailure(`SOCKS5 upstream handshake failed: unexpected method 0x${method.toString(16)}`);
-            try { upstreamSocket.end(); } catch { /* ignore */ }
+            onFailure(
+              `SOCKS5 upstream handshake failed: unexpected method 0x${method.toString(16)}`,
+            );
+            try {
+              upstreamSocket.end();
+            } catch {
+              /* ignore */
+            }
             return;
           }
 
@@ -1088,13 +1300,21 @@ function connectViaSOCKS5Upstream(
             upState.buffer = upState.buffer.subarray(2);
 
             if (authVersion !== 0x01 || authStatus !== 0x00) {
-              onFailure(`SOCKS5 upstream authentication failed: status 0x${authStatus.toString(16)}`);
-              try { upstreamSocket.end(); } catch { /* ignore */ }
+              onFailure(
+                `SOCKS5 upstream authentication failed: status 0x${authStatus.toString(16)}`,
+              );
+              try {
+                upstreamSocket.end();
+              } catch {
+                /* ignore */
+              }
               return;
             }
 
             upState.phase = "socks5-connect";
-            upstreamSocket.write(buildUpstreamSocks5ConnectRequest(targetHost, targetPort));
+            upstreamSocket.write(
+              buildUpstreamSocks5ConnectRequest(targetHost, targetPort),
+            );
             return;
           }
 
@@ -1129,8 +1349,14 @@ function connectViaSOCKS5Upstream(
                 0x07: "command not supported",
                 0x08: "address type not supported",
               };
-              onFailure(`SOCKS5 upstream CONNECT failed: ${reasons[rep] ?? `unknown error 0x${rep.toString(16)}`}`);
-              try { upstreamSocket.end(); } catch { /* ignore */ }
+              onFailure(
+                `SOCKS5 upstream CONNECT failed: ${reasons[rep] ?? `unknown error 0x${rep.toString(16)}`}`,
+              );
+              try {
+                upstreamSocket.end();
+              } catch {
+                /* ignore */
+              }
               return;
             }
 
@@ -1139,7 +1365,9 @@ function connectViaSOCKS5Upstream(
             upState.clientState.phase = "tunneling";
 
             // Send SOCKS5 success reply to the original client
-            upState.clientState.clientSocket.write(buildSocks5Reply(SOCKS5_REP_SUCCESS));
+            upState.clientState.clientSocket.write(
+              buildSocks5Reply(SOCKS5_REP_SUCCESS),
+            );
             logRequest(upState.clientState, deps, SOCKS5_REP_SUCCESS);
 
             // Forward any remaining buffered data from upstream
@@ -1151,7 +1379,8 @@ function connectViaSOCKS5Upstream(
 
             // Forward any buffered client data
             if (upState.clientState.buffer.length > 0) {
-              upState.clientState.bytesUp += upState.clientState.buffer.byteLength;
+              upState.clientState.bytesUp +=
+                upState.clientState.buffer.byteLength;
               upstreamSocket.write(upState.clientState.buffer);
               upState.clientState.buffer = Buffer.alloc(0);
             }
@@ -1162,13 +1391,19 @@ function connectViaSOCKS5Upstream(
           upState.clientState.bytesDown += data.byteLength;
           try {
             upState.clientState.clientSocket.write(data);
-          } catch { /* client gone */ }
+          } catch {
+            /* client gone */
+          }
         },
 
         close(upstreamSocket) {
           const upState = upstreamSocket.data;
           if (upState.clientState.phase !== "closed") {
-            try { upState.clientState.clientSocket.end(); } catch { /* ignore */ }
+            try {
+              upState.clientState.clientSocket.end();
+            } catch {
+              /* ignore */
+            }
             cleanupConnection(upState.clientState, deps);
           }
         },
@@ -1184,12 +1419,20 @@ function connectViaSOCKS5Upstream(
           ) {
             onFailure(error.message);
           } else {
-            deps.logger.error("connection", `SOCKS5 upstream error (SOCKS5 server): ${error.message}`, {
-              connection_id: upState.clientState.id,
-              upstream: upstream.name,
-            });
+            deps.logger.error(
+              "connection",
+              `SOCKS5 upstream error (SOCKS5 server): ${error.message}`,
+              {
+                connection_id: upState.clientState.id,
+                upstream: upstream.name,
+              },
+            );
             if (upState.clientState.phase !== "closed") {
-              try { upState.clientState.clientSocket.end(); } catch { /* ignore */ }
+              try {
+                upState.clientState.clientSocket.end();
+              } catch {
+                /* ignore */
+              }
               cleanupConnection(upState.clientState, deps);
             }
           }
@@ -1231,11 +1474,15 @@ function trackConnection(
   deps.connectionManager.onClose(state.id, () => {
     try {
       state.clientSocket.end();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     if (state.upstreamSocket) {
       try {
         state.upstreamSocket.end();
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
   });
 }
@@ -1271,7 +1518,11 @@ function cleanupConnection(
   state.phase = "closed";
 
   // Record traffic stats
-  deps.connectionStats.recordTraffic(state.upstreamName, state.bytesUp, state.bytesDown);
+  deps.connectionStats.recordTraffic(
+    state.upstreamName,
+    state.bytesUp,
+    state.bytesDown,
+  );
   deps.connectionStats.recordRequest(state.upstreamName, true);
 
   // Release connection tracking
@@ -1281,7 +1532,9 @@ function cleanupConnection(
   if (state.upstreamSocket) {
     try {
       state.upstreamSocket.end();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     state.upstreamSocket = null;
   }
 }
