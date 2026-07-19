@@ -4,12 +4,23 @@
 // ============================================================================
 
 import { existsSync, readFileSync as fsReadFileSync } from "node:fs";
+import { parse as yamlParse } from "yaml";
 import type {
   AppConfig,
   CLIArgs,
   UpstreamEntry,
   ValidationResult,
 } from "./types.ts";
+
+function parseYaml(text: string): unknown {
+  const bunYaml = (
+    Bun as unknown as { YAML?: { parse?: (s: string) => unknown } }
+  ).YAML;
+  if (bunYaml?.parse) {
+    return bunYaml.parse(text);
+  }
+  return yamlParse(text);
+}
 
 // --- Known config keys for unknown key detection ---
 
@@ -147,7 +158,10 @@ export function parseCLIArgs(argv: string[]): CLIArgs {
 
 // --- Config File Loading ---
 
-function loadConfigFile(filePath: string): { data: Record<string, unknown>; warnings: string[] } {
+function loadConfigFile(filePath: string): {
+  data: Record<string, unknown>;
+  warnings: string[];
+} {
   const warnings: string[] = [];
 
   if (!existsSync(filePath)) {
@@ -161,9 +175,11 @@ function loadConfigFile(filePath: string): { data: Record<string, unknown>; warn
 
   let parsed: unknown;
   try {
-    parsed = Bun.YAML.parse(text);
+    parsed = parseYaml(text);
   } catch (e) {
-    throw new Error(`Config file parse error: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(
+      `Config file parse error: ${e instanceof Error ? e.message : String(e)}`,
+    );
   }
 
   if (parsed === null || parsed === undefined || typeof parsed !== "object") {
@@ -186,7 +202,12 @@ function loadConfigFile(filePath: string): { data: Record<string, unknown>; warn
 
 const VALID_UPSTREAM_SCHEMES = ["https:", "http:", "socks5:"];
 
-function parseUpstreamUrl(url: string): { protocol: "https" | "http" | "socks5"; host: string; port: number; auth?: { username: string; password: string } } | null {
+function parseUpstreamUrl(url: string): {
+  protocol: "https" | "http" | "socks5";
+  host: string;
+  port: number;
+  auth?: { username: string; password: string };
+} | null {
   // Handle socks5:// scheme - URL constructor doesn't support it natively
   let normalizedUrl = url;
   let isSocks5 = false;
@@ -205,9 +226,15 @@ function parseUpstreamUrl(url: string): { protocol: "https" | "http" | "socks5";
 
     const protocol = scheme.replace(":", "") as "https" | "http" | "socks5";
     const host = parsed.hostname;
-    const port = parsed.port ? parseInt(parsed.port, 10) : getDefaultPort(protocol);
+    const port = parsed.port
+      ? parseInt(parsed.port, 10)
+      : getDefaultPort(protocol);
 
-    const result: ReturnType<typeof parseUpstreamUrl> = { protocol, host, port };
+    const result: ReturnType<typeof parseUpstreamUrl> = {
+      protocol,
+      host,
+      port,
+    };
 
     if (parsed.username && parsed.password) {
       result.auth = {
@@ -224,9 +251,12 @@ function parseUpstreamUrl(url: string): { protocol: "https" | "http" | "socks5";
 
 function getDefaultPort(protocol: "https" | "http" | "socks5"): number {
   switch (protocol) {
-    case "https": return 443;
-    case "http": return 80;
-    case "socks5": return 1080;
+    case "https":
+      return 443;
+    case "http":
+      return 80;
+    case "socks5":
+      return 1080;
   }
 }
 
@@ -238,7 +268,10 @@ function isValidUpstreamUrl(url: string): boolean {
 
 // --- Config Merging ---
 
-function mergeFileConfig(defaults: AppConfig, fileData: Record<string, unknown>): AppConfig {
+function mergeFileConfig(
+  defaults: AppConfig,
+  fileData: Record<string, unknown>,
+): AppConfig {
   const config = { ...defaults };
 
   // listen
@@ -251,8 +284,10 @@ function mergeFileConfig(defaults: AppConfig, fileData: Record<string, unknown>)
     }
     if (listen.socks5 && typeof listen.socks5 === "object") {
       const socks5 = listen.socks5 as Record<string, unknown>;
-      if (typeof socks5.host === "string") config.listen.socks5.host = socks5.host;
-      if (typeof socks5.port === "number") config.listen.socks5.port = socks5.port;
+      if (typeof socks5.host === "string")
+        config.listen.socks5.host = socks5.host;
+      if (typeof socks5.port === "number")
+        config.listen.socks5.port = socks5.port;
     }
   }
 
@@ -263,7 +298,9 @@ function mergeFileConfig(defaults: AppConfig, fileData: Record<string, unknown>)
 
   // upstreams (pool)
   if (Array.isArray(fileData.upstreams)) {
-    config.upstreams = (fileData.upstreams as unknown[]).map(parseUpstreamEntry);
+    config.upstreams = (fileData.upstreams as unknown[]).map(
+      parseUpstreamEntry,
+    );
   }
 
   // pac
@@ -279,7 +316,10 @@ function mergeFileConfig(defaults: AppConfig, fileData: Record<string, unknown>)
   // auth
   if (fileData.auth && typeof fileData.auth === "object") {
     const auth = fileData.auth as Record<string, unknown>;
-    if (typeof auth.username === "string" && typeof auth.password === "string") {
+    if (
+      typeof auth.username === "string" &&
+      typeof auth.password === "string"
+    ) {
       config.auth = { username: auth.username, password: auth.password };
     }
   }
@@ -301,15 +341,24 @@ function mergeFileConfig(defaults: AppConfig, fileData: Record<string, unknown>)
   if (fileData.daemon && typeof fileData.daemon === "object") {
     const daemon = fileData.daemon as Record<string, unknown>;
     config.daemon = {
-      log_file: typeof daemon.log_file === "string" ? daemon.log_file : config.daemon!.log_file,
-      pid_file: typeof daemon.pid_file === "string" ? daemon.pid_file : config.daemon!.pid_file,
+      log_file:
+        typeof daemon.log_file === "string"
+          ? daemon.log_file
+          : config.daemon!.log_file,
+      pid_file:
+        typeof daemon.pid_file === "string"
+          ? daemon.pid_file
+          : config.daemon!.pid_file,
     };
   }
 
   // log
   if (fileData.log && typeof fileData.log === "object") {
     const log = fileData.log as Record<string, unknown>;
-    if (typeof log.level === "string" && (log.level === "info" || log.level === "warn" || log.level === "error")) {
+    if (
+      typeof log.level === "string" &&
+      (log.level === "info" || log.level === "warn" || log.level === "error")
+    ) {
       config.log.level = log.level;
     }
     if (typeof log.retention_hours === "number") {
@@ -369,23 +418,40 @@ function parseUpstreamEntry(raw: unknown): UpstreamEntry {
   return { name, url, protocol, auth };
 }
 
-function parseRoutingRule(raw: unknown): { name?: string; match: string; action: "proxy" | "direct" | "reject"; upstream?: string; fallback?: string[] } {
+function parseRoutingRule(raw: unknown): {
+  name?: string;
+  match: string;
+  action: "proxy" | "direct" | "reject";
+  upstream?: string;
+  fallback?: string[];
+} {
   const obj = raw as Record<string, unknown>;
   const name = typeof obj.name === "string" ? obj.name : undefined;
   const match = typeof obj.match === "string" ? obj.match : "";
   let action: "proxy" | "direct" | "reject" = "proxy";
-  if (typeof obj.action === "string" && (obj.action === "proxy" || obj.action === "direct" || obj.action === "reject")) {
+  if (
+    typeof obj.action === "string" &&
+    (obj.action === "proxy" ||
+      obj.action === "direct" ||
+      obj.action === "reject")
+  ) {
     action = obj.action;
   }
   const upstream = typeof obj.upstream === "string" ? obj.upstream : undefined;
-  const fallback = Array.isArray(obj.fallback) ? (obj.fallback as string[]) : undefined;
+  const fallback = Array.isArray(obj.fallback)
+    ? (obj.fallback as string[])
+    : undefined;
 
   return { name, match, action, upstream, fallback };
 }
 
 // --- Apply CLI args and env vars on top of config ---
 
-function applyCLIAndEnv(config: AppConfig, cliArgs: CLIArgs, env: Record<string, string>): AppConfig {
+function applyCLIAndEnv(
+  config: AppConfig,
+  cliArgs: CLIArgs,
+  env: Record<string, string>,
+): AppConfig {
   const result = { ...config };
 
   // Environment variable: UPSTREAM_PROXY (lower priority than CLI)
@@ -438,9 +504,15 @@ function validatePort(port: number, fieldName: string, errors: string[]): void {
   }
 }
 
-function validateLoopbackAddress(host: string, fieldName: string, errors: string[]): void {
+function validateLoopbackAddress(
+  host: string,
+  fieldName: string,
+  errors: string[],
+): void {
   if (host !== "127.0.0.1") {
-    errors.push(`${fieldName}: listen address must be 127.0.0.1 (loopback only), got "${host}"`);
+    errors.push(
+      `${fieldName}: listen address must be 127.0.0.1 (loopback only), got "${host}"`,
+    );
   }
 }
 
@@ -454,7 +526,11 @@ function validateConfig(config: AppConfig): ValidationResult {
 
   // Validate loopback addresses
   validateLoopbackAddress(config.listen.http.host, "listen.http.host", errors);
-  validateLoopbackAddress(config.listen.socks5.host, "listen.socks5.host", errors);
+  validateLoopbackAddress(
+    config.listen.socks5.host,
+    "listen.socks5.host",
+    errors,
+  );
 
   // Validate webui port and address if configured
   if (config.webui) {
@@ -469,13 +545,17 @@ function validateConfig(config: AppConfig): ValidationResult {
   ].filter(Boolean).length;
 
   if (upstreamSources > 1) {
-    errors.push("Only one of 'upstream', 'upstreams', or 'pac' can be configured at a time");
+    errors.push(
+      "Only one of 'upstream', 'upstreams', or 'pac' can be configured at a time",
+    );
   }
 
   // Validate single upstream URL
   if (config.upstream !== undefined && config.upstream !== "auto") {
     if (!isValidUpstreamUrl(config.upstream)) {
-      errors.push(`upstream: invalid URL format "${config.upstream}". Supported schemes: https://, http://, socks5://`);
+      errors.push(
+        `upstream: invalid URL format "${config.upstream}". Supported schemes: https://, http://, socks5://`,
+      );
     }
   }
 
@@ -494,7 +574,9 @@ function validateConfig(config: AppConfig): ValidationResult {
 
       // Check URL validity
       if (!isValidUpstreamUrl(entry.url)) {
-        errors.push(`upstreams.${entry.name || "?"}: invalid URL format "${entry.url}". Supported schemes: https://, http://, socks5://`);
+        errors.push(
+          `upstreams.${entry.name || "?"}: invalid URL format "${entry.url}". Supported schemes: https://, http://, socks5://`,
+        );
       }
     }
   }
@@ -504,7 +586,9 @@ function validateConfig(config: AppConfig): ValidationResult {
     try {
       const pacUrl = new URL(config.pac);
       if (pacUrl.protocol !== "http:" && pacUrl.protocol !== "https:") {
-        errors.push(`pac: URL must use http:// or https:// scheme, got "${config.pac}"`);
+        errors.push(
+          `pac: URL must use http:// or https:// scheme, got "${config.pac}"`,
+        );
       }
     } catch {
       errors.push(`pac: invalid URL format "${config.pac}"`);
@@ -513,8 +597,13 @@ function validateConfig(config: AppConfig): ValidationResult {
 
   // Validate PAC refresh interval
   if (config.pac_refresh_interval !== undefined) {
-    if (!Number.isInteger(config.pac_refresh_interval) || config.pac_refresh_interval < 1) {
-      errors.push(`pac_refresh_interval: must be a positive integer, got ${config.pac_refresh_interval}`);
+    if (
+      !Number.isInteger(config.pac_refresh_interval) ||
+      config.pac_refresh_interval < 1
+    ) {
+      errors.push(
+        `pac_refresh_interval: must be a positive integer, got ${config.pac_refresh_interval}`,
+      );
     }
   }
 
@@ -540,7 +629,10 @@ function validateConfig(config: AppConfig): ValidationResult {
   }
 
   // Validate log retention
-  if (config.log.retention_hours !== undefined && config.log.retention_hours < 0) {
+  if (
+    config.log.retention_hours !== undefined &&
+    config.log.retention_hours < 0
+  ) {
     errors.push(`log.retention_hours: must be non-negative`);
   }
 
@@ -613,7 +705,10 @@ function formatYamlValue(value: unknown, indent: number): string {
 
     // Check if all items are simple (strings, numbers, booleans)
     const allSimple = value.every(
-      (item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean"
+      (item) =>
+        typeof item === "string" ||
+        typeof item === "number" ||
+        typeof item === "boolean",
     );
 
     if (allSimple) {
@@ -791,7 +886,10 @@ export class ConfigManager {
       }
       // For default path, silently continue if file doesn't exist
       // but re-throw parse errors
-      if (e instanceof Error && e.message.startsWith("Config file parse error")) {
+      if (
+        e instanceof Error &&
+        e.message.startsWith("Config file parse error")
+      ) {
         throw e;
       }
     }
@@ -831,4 +929,10 @@ export class ConfigManager {
 
 // --- Exported helpers for testing ---
 
-export { getDefaultConfig, parseUpstreamUrl, isValidUpstreamUrl, validateConfig, formatOutput as formatConfigOutput };
+export {
+  getDefaultConfig,
+  parseUpstreamUrl,
+  isValidUpstreamUrl,
+  validateConfig,
+  formatOutput as formatConfigOutput,
+};

@@ -11,5 +11,8 @@
   "devDependencies": {
     "fast-check": "^3.23.2",
     "@types/bun": "latest"
+  },
+  "dependencies": {
+    "yaml": "^2.9.0"
   }
 }
