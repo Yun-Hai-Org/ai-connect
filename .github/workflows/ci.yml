@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   ci:
-    uses: Yun-Hai-Org/ci-templates/.github/workflows/standard-ci.yml@v1
+    uses: Yun-Hai-Org/ci-templates/.github/workflows/standard-ci.yml@1cb6ff20e60b87e010a36d48cf309828613b7f59
     with:
       project-type: 'bun'
       wecom-notify: false
