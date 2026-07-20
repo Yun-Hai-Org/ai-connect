@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+  security-events: write
+
 jobs:
   ci:
     uses: Yun-Hai-Org/ci-templates/.github/workflows/standard-ci.yml@v1
