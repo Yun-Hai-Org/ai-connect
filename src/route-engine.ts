@@ -2,16 +2,12 @@
 // RouteEngine - Routing rule matching engine
 // ============================================================================
 
-import type {
-  RoutingRule,
-  RouteMatch,
-  CompiledRule,
-} from "./types.ts";
+import type { RoutingRule, RouteMatch, CompiledRule } from './types.ts'
 
 export interface ValidationError {
-  rule: RoutingRule;
-  field: string;
-  message: string;
+  rule: RoutingRule
+  field: string
+  message: string
 }
 
 // --- CIDR / IP Utilities ---
@@ -21,69 +17,69 @@ export interface ValidationError {
  * Returns null if the string is not a valid IPv4 address.
  */
 function parseIPv4(ip: string): number | null {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return null;
-  let result = 0;
+  const parts = ip.split('.')
+  if (parts.length !== 4) return null
+  let result = 0
   for (const part of parts) {
-    const num = Number(part);
+    const num = Number(part)
     if (!Number.isInteger(num) || num < 0 || num > 255 || part !== String(num)) {
-      return null;
+      return null
     }
-    result = (result << 8) | num;
+    result = (result << 8) | num
   }
   // Convert to unsigned 32-bit
-  return result >>> 0;
+  return result >>> 0
 }
 
 /**
  * Check if a string looks like an IPv4 address (four dot-separated numbers).
  */
 function isIPv4(str: string): boolean {
-  return parseIPv4(str) !== null;
+  return parseIPv4(str) !== null
 }
 
 /**
  * Check if a string is a CIDR notation (e.g., 192.168.0.0/16).
  */
 function isCIDR(str: string): boolean {
-  const slashIndex = str.indexOf("/");
-  if (slashIndex === -1) return false;
-  const ip = str.substring(0, slashIndex);
-  const prefixStr = str.substring(slashIndex + 1);
-  if (!isIPv4(ip)) return false;
-  const prefix = Number(prefixStr);
-  return Number.isInteger(prefix) && prefix >= 0 && prefix <= 32;
+  const slashIndex = str.indexOf('/')
+  if (slashIndex === -1) return false
+  const ip = str.substring(0, slashIndex)
+  const prefixStr = str.substring(slashIndex + 1)
+  if (!isIPv4(ip)) return false
+  const prefix = Number(prefixStr)
+  return Number.isInteger(prefix) && prefix >= 0 && prefix <= 32
 }
 
 /**
  * Create a matcher function for a CIDR range.
  */
 function createCIDRMatcher(cidr: string): (host: string) => boolean {
-  const slashIndex = cidr.indexOf("/");
-  const networkIP = parseIPv4(cidr.substring(0, slashIndex))!;
-  const prefixLen = Number(cidr.substring(slashIndex + 1));
+  const slashIndex = cidr.indexOf('/')
+  const networkIP = parseIPv4(cidr.substring(0, slashIndex))!
+  const prefixLen = Number(cidr.substring(slashIndex + 1))
 
   // Build the mask: e.g., /16 → 0xFFFF0000
-  const mask = prefixLen === 0 ? 0 : ((0xFFFFFFFF << (32 - prefixLen)) >>> 0);
-  const network = (networkIP & mask) >>> 0;
+  const mask = prefixLen === 0 ? 0 : (0xffffffff << (32 - prefixLen)) >>> 0
+  const network = (networkIP & mask) >>> 0
 
   return (host: string): boolean => {
-    const hostIP = parseIPv4(host);
-    if (hostIP === null) return false;
-    return ((hostIP & mask) >>> 0) === network;
-  };
+    const hostIP = parseIPv4(host)
+    if (hostIP === null) return false
+    return (hostIP & mask) >>> 0 === network
+  }
 }
 
 /**
  * Create a matcher function for an exact IP address.
  */
 function createIPMatcher(ip: string): (host: string) => boolean {
-  const targetIP = parseIPv4(ip)!;
+  const targetIP = parseIPv4(ip)!
   return (host: string): boolean => {
-    const hostIP = parseIPv4(host);
-    if (hostIP === null) return false;
-    return hostIP === targetIP;
-  };
+    const hostIP = parseIPv4(host)
+    if (hostIP === null) return false
+    return hostIP === targetIP
+  }
 }
 
 // --- Domain Matching Utilities ---
@@ -92,7 +88,7 @@ function createIPMatcher(ip: string): (host: string) => boolean {
  * Check if a match pattern is a domain wildcard (starts with `*.`).
  */
 function isDomainWildcard(pattern: string): boolean {
-  return pattern.startsWith("*.");
+  return pattern.startsWith('*.')
 }
 
 /**
@@ -101,11 +97,11 @@ function isDomainWildcard(pattern: string): boolean {
  */
 function createDomainWildcardMatcher(pattern: string): (host: string) => boolean {
   // Remove the leading "*" to get ".github.com"
-  const suffix = pattern.substring(1).toLowerCase();
+  const suffix = pattern.substring(1).toLowerCase()
   return (host: string): boolean => {
-    const lowerHost = host.toLowerCase();
-    return lowerHost.endsWith(suffix) && lowerHost.length > suffix.length;
-  };
+    const lowerHost = host.toLowerCase()
+    return lowerHost.endsWith(suffix) && lowerHost.length > suffix.length
+  }
 }
 
 /**
@@ -113,10 +109,10 @@ function createDomainWildcardMatcher(pattern: string): (host: string) => boolean
  * `google.com` matches only `google.com` (case-insensitive).
  */
 function createExactDomainMatcher(domain: string): (host: string) => boolean {
-  const lowerDomain = domain.toLowerCase();
+  const lowerDomain = domain.toLowerCase()
   return (host: string): boolean => {
-    return host.toLowerCase() === lowerDomain;
-  };
+    return host.toLowerCase() === lowerDomain
+  }
 }
 
 // --- Rule Compilation ---
@@ -125,18 +121,18 @@ function createExactDomainMatcher(domain: string): (host: string) => boolean {
  * Compile a RoutingRule into a CompiledRule with a precomputed matcher function.
  */
 function compileRule(rule: RoutingRule): CompiledRule {
-  const pattern = rule.match;
-  let matcher: (host: string) => boolean;
+  const pattern = rule.match
+  let matcher: (host: string) => boolean
 
   if (isCIDR(pattern)) {
-    matcher = createCIDRMatcher(pattern);
+    matcher = createCIDRMatcher(pattern)
   } else if (isIPv4(pattern)) {
-    matcher = createIPMatcher(pattern);
+    matcher = createIPMatcher(pattern)
   } else if (isDomainWildcard(pattern)) {
-    matcher = createDomainWildcardMatcher(pattern);
+    matcher = createDomainWildcardMatcher(pattern)
   } else {
     // Exact domain match
-    matcher = createExactDomainMatcher(pattern);
+    matcher = createExactDomainMatcher(pattern)
   }
 
   return {
@@ -145,24 +141,24 @@ function compileRule(rule: RoutingRule): CompiledRule {
     action: rule.action,
     upstreamName: rule.upstream,
     fallbackChain: rule.fallback,
-  };
+  }
 }
 
 // --- Internal compiled rule with original reference ---
 
 interface InternalRule {
-  original: RoutingRule;
-  compiled: CompiledRule;
+  original: RoutingRule
+  compiled: CompiledRule
 }
 
 // --- RouteEngine Implementation ---
 
 export class RouteEngine {
-  private rules: InternalRule[] = [];
-  private defaultAction: "proxy" | "direct" | "reject";
+  private rules: InternalRule[] = []
+  private defaultAction: 'proxy' | 'direct' | 'reject'
 
-  constructor(defaultAction: "proxy" | "direct" | "reject" = "proxy") {
-    this.defaultAction = defaultAction;
+  constructor(defaultAction: 'proxy' | 'direct' | 'reject' = 'proxy') {
+    this.defaultAction = defaultAction
   }
 
   /**
@@ -172,7 +168,7 @@ export class RouteEngine {
     this.rules.push({
       original: rule,
       compiled: compileRule(rule),
-    });
+    })
   }
 
   /**
@@ -190,7 +186,7 @@ export class RouteEngine {
           action: compiled.action,
           upstreamName: compiled.upstreamName,
           fallbackChain: compiled.fallbackChain,
-        };
+        }
       }
     }
 
@@ -198,7 +194,7 @@ export class RouteEngine {
     return {
       rule: null,
       action: this.defaultAction,
-    };
+    }
   }
 
   /**
@@ -206,17 +202,17 @@ export class RouteEngine {
    * Returns an array of validation errors (empty if all rules are valid).
    */
   validateRules(rules: RoutingRule[], upstreamNames: string[]): ValidationError[] {
-    const errors: ValidationError[] = [];
-    const nameSet = new Set(upstreamNames);
+    const errors: ValidationError[] = []
+    const nameSet = new Set(upstreamNames)
 
     for (const rule of rules) {
       // Validate upstream reference
       if (rule.upstream && !nameSet.has(rule.upstream)) {
         errors.push({
           rule,
-          field: "upstream",
+          field: 'upstream',
           message: `Upstream "${rule.upstream}" is not defined in the upstream pool`,
-        });
+        })
       }
 
       // Validate fallback chain references
@@ -225,60 +221,60 @@ export class RouteEngine {
           if (!nameSet.has(fallbackName)) {
             errors.push({
               rule,
-              field: "fallback",
+              field: 'fallback',
               message: `Fallback upstream "${fallbackName}" is not defined in the upstream pool`,
-            });
+            })
           }
         }
       }
 
       // Validate match pattern is not empty
-      if (!rule.match || rule.match.trim() === "") {
+      if (!rule.match || rule.match.trim() === '') {
         errors.push({
           rule,
-          field: "match",
-          message: "Match pattern cannot be empty",
-        });
+          field: 'match',
+          message: 'Match pattern cannot be empty',
+        })
       }
 
       // Validate action is one of the allowed values
-      if (!["proxy", "direct", "reject"].includes(rule.action)) {
+      if (!['proxy', 'direct', 'reject'].includes(rule.action)) {
         errors.push({
           rule,
-          field: "action",
+          field: 'action',
           message: `Invalid action "${rule.action}". Must be "proxy", "direct", or "reject"`,
-        });
+        })
       }
     }
 
-    return errors;
+    return errors
   }
 
   /**
    * Get the current default action.
    */
-  getDefaultAction(): "proxy" | "direct" | "reject" {
-    return this.defaultAction;
+  getDefaultAction(): 'proxy' | 'direct' | 'reject' {
+    return this.defaultAction
   }
 
   /**
    * Set the default action for unmatched hosts.
    */
-  setDefaultAction(action: "proxy" | "direct" | "reject"): void {
-    this.defaultAction = action;
+  setDefaultAction(action: 'proxy' | 'direct' | 'reject'): void {
+    this.defaultAction = action
   }
 
   /**
    * Get the number of compiled rules.
    */
   getRuleCount(): number {
-    return this.rules.length;
+    return this.rules.length
   }
 
   /**
    * Clear all compiled rules.
    */
   clearRules(): void {
-    this.rules = [];
+    this.rules = []
   }
 }

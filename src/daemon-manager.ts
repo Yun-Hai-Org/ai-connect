@@ -4,31 +4,31 @@
 // Uses Bun.spawn with detached mode for background process management
 // ============================================================================
 
-import { existsSync, mkdirSync, unlinkSync } from "node:fs";
-import { dirname } from "node:path";
-import type { DaemonStatus } from "./types.ts";
+import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
+import { dirname } from 'node:path'
+import type { DaemonStatus } from './types.ts'
 
 // --- DaemonManager Configuration ---
 
 export interface DaemonManagerOptions {
-  pidFile: string;   // Path to PID file (default: ./ai-connect.pid)
-  logFile: string;   // Path to log file (default: ./logs/ai-connect.log)
+  pidFile: string // Path to PID file (default: ./ai-connect.pid)
+  logFile: string // Path to log file (default: ./logs/ai-connect.log)
 }
 
 const DEFAULT_OPTIONS: DaemonManagerOptions = {
-  pidFile: "./ai-connect.pid",
-  logFile: "./logs/ai-connect.log",
-};
+  pidFile: './ai-connect.pid',
+  logFile: './logs/ai-connect.log',
+}
 
 // --- DaemonManager Implementation ---
 
 export class DaemonManager {
-  private pidFile: string;
-  private logFile: string;
+  private pidFile: string
+  private logFile: string
 
   constructor(options?: Partial<DaemonManagerOptions>) {
-    this.pidFile = options?.pidFile ?? DEFAULT_OPTIONS.pidFile;
-    this.logFile = options?.logFile ?? DEFAULT_OPTIONS.logFile;
+    this.pidFile = options?.pidFile ?? DEFAULT_OPTIONS.pidFile
+    this.logFile = options?.logFile ?? DEFAULT_OPTIONS.logFile
   }
 
   /**
@@ -38,46 +38,46 @@ export class DaemonManager {
    */
   async start(args: string[]): Promise<void> {
     // Check if already running
-    const currentStatus = await this.status();
+    const currentStatus = await this.status()
     if (currentStatus.running) {
       throw new Error(
-        `代理服务已在运行 (PID: ${currentStatus.pid})。如需重启，请先执行 stop 命令。`
-      );
+        `代理服务已在运行 (PID: ${currentStatus.pid})。如需重启，请先执行 stop 命令。`,
+      )
     }
 
     // Clean up stale PID file if process is not running
     if (existsSync(this.pidFile)) {
       try {
-        unlinkSync(this.pidFile);
+        unlinkSync(this.pidFile)
       } catch {
         // Ignore cleanup errors
       }
     }
 
     // Ensure log file directory exists
-    const logDir = dirname(this.logFile);
-    mkdirSync(logDir, { recursive: true });
+    const logDir = dirname(this.logFile)
+    mkdirSync(logDir, { recursive: true })
 
     // Filter out --daemon flag from args to prevent recursive daemon spawning
-    const filteredArgs = args.filter((arg) => arg !== "--daemon");
+    const filteredArgs = args.filter((arg) => arg !== '--daemon')
 
     // Open log file as Bun.file for output redirection
-    const logFile = Bun.file(this.logFile);
+    const logFile = Bun.file(this.logFile)
 
     // Spawn detached child process using Bun.spawn
-    const child = Bun.spawn(["bun", "run", "src/index.ts", ...filteredArgs], {
+    const child = Bun.spawn(['bun', 'run', 'src/index.ts', ...filteredArgs], {
       stdout: logFile,
       stderr: logFile,
-      stdin: "ignore",
-    });
+      stdin: 'ignore',
+    })
 
-    const pid = child.pid;
+    const pid = child.pid
 
     // Unref the child process so the parent can exit
-    child.unref();
+    child.unref()
 
     // Write PID to file
-    await this.writePidFile(pid);
+    await this.writePidFile(pid)
   }
 
   /**
@@ -85,36 +85,36 @@ export class DaemonManager {
    * Reads PID from file, sends SIGTERM, waits briefly, then cleans up PID file.
    */
   async stop(): Promise<void> {
-    const pid = await this.readPidFile();
+    const pid = await this.readPidFile()
 
     if (pid === null) {
-      throw new Error("代理服务未在运行 (PID 文件不存在)");
+      throw new Error('代理服务未在运行 (PID 文件不存在)')
     }
 
     // Check if process is actually alive
     if (!this.isProcessAlive(pid)) {
       // Process is gone, clean up stale PID file
-      this.removePidFile();
-      throw new Error(`进程 ${pid} 已不存在，已清理 PID 文件`);
+      this.removePidFile()
+      throw new Error(`进程 ${pid} 已不存在，已清理 PID 文件`)
     }
 
     // Send SIGTERM to gracefully stop the process
     try {
-      process.kill(pid, "SIGTERM");
+      process.kill(pid, 'SIGTERM')
     } catch (err) {
-      const error = err as NodeJS.ErrnoException;
-      if (error.code === "ESRCH") {
-        this.removePidFile();
-        throw new Error(`进程 ${pid} 不存在，已清理 PID 文件`);
+      const error = err as NodeJS.ErrnoException
+      if (error.code === 'ESRCH') {
+        this.removePidFile()
+        throw new Error(`进程 ${pid} 不存在，已清理 PID 文件`)
       }
-      throw new Error(`无法停止进程 ${pid}: ${error.message}`);
+      throw new Error(`无法停止进程 ${pid}: ${error.message}`)
     }
 
     // Wait briefly for the process to terminate
-    await this.waitForProcessExit(pid, 5000);
+    await this.waitForProcessExit(pid, 5000)
 
     // Clean up PID file
-    this.removePidFile();
+    this.removePidFile()
   }
 
   /**
@@ -122,27 +122,27 @@ export class DaemonManager {
    * Reads PID file, checks if process is alive, returns DaemonStatus.
    */
   async status(): Promise<DaemonStatus> {
-    const pid = await this.readPidFile();
+    const pid = await this.readPidFile()
 
     if (pid === null) {
-      return { running: false };
+      return { running: false }
     }
 
     // Check if process is alive using signal 0
-    const alive = this.isProcessAlive(pid);
+    const alive = this.isProcessAlive(pid)
 
     if (!alive) {
-      return { running: false, pid };
+      return { running: false, pid }
     }
 
     // Calculate uptime from PID file modification time
-    let uptime: number | undefined;
+    let uptime: number | undefined
     try {
-      const file = Bun.file(this.pidFile);
-      const stat = await file.stat();
+      const file = Bun.file(this.pidFile)
+      const stat = await file.stat()
       if (stat) {
-        const uptimeMs = Date.now() - stat.mtime.getTime();
-        uptime = Math.floor(uptimeMs / 1000);
+        const uptimeMs = Date.now() - stat.mtime.getTime()
+        uptime = Math.floor(uptimeMs / 1000)
       }
     } catch {
       // Ignore stat errors
@@ -152,7 +152,7 @@ export class DaemonManager {
       running: true,
       pid,
       uptime,
-    };
+    }
   }
 
   // --- PID File Management ---
@@ -163,21 +163,21 @@ export class DaemonManager {
    */
   private async readPidFile(): Promise<number | null> {
     try {
-      const file = Bun.file(this.pidFile);
+      const file = Bun.file(this.pidFile)
       if (!(await file.exists())) {
-        return null;
+        return null
       }
 
-      const content = (await file.text()).trim();
-      const pid = parseInt(content, 10);
+      const content = (await file.text()).trim()
+      const pid = parseInt(content, 10)
 
       if (isNaN(pid) || pid <= 0) {
-        return null;
+        return null
       }
 
-      return pid;
+      return pid
     } catch {
-      return null;
+      return null
     }
   }
 
@@ -185,9 +185,9 @@ export class DaemonManager {
    * Write PID to the PID file.
    */
   private async writePidFile(pid: number): Promise<void> {
-    const pidDir = dirname(this.pidFile);
-    mkdirSync(pidDir, { recursive: true });
-    await Bun.write(this.pidFile, String(pid));
+    const pidDir = dirname(this.pidFile)
+    mkdirSync(pidDir, { recursive: true })
+    await Bun.write(this.pidFile, String(pid))
   }
 
   /**
@@ -196,7 +196,7 @@ export class DaemonManager {
   private removePidFile(): void {
     try {
       if (existsSync(this.pidFile)) {
-        unlinkSync(this.pidFile);
+        unlinkSync(this.pidFile)
       }
     } catch {
       // Ignore removal errors
@@ -211,10 +211,10 @@ export class DaemonManager {
    */
   private isProcessAlive(pid: number): boolean {
     try {
-      process.kill(pid, 0);
-      return true;
+      process.kill(pid, 0)
+      return true
     } catch {
-      return false;
+      return false
     }
   }
 
@@ -222,18 +222,15 @@ export class DaemonManager {
    * Wait for a process to exit, polling at intervals.
    * Returns when the process exits or timeout is reached.
    */
-  private async waitForProcessExit(
-    pid: number,
-    timeoutMs: number
-  ): Promise<void> {
-    const pollInterval = 100; // ms
-    const maxAttempts = Math.ceil(timeoutMs / pollInterval);
+  private async waitForProcessExit(pid: number, timeoutMs: number): Promise<void> {
+    const pollInterval = 100 // ms
+    const maxAttempts = Math.ceil(timeoutMs / pollInterval)
 
     for (let i = 0; i < maxAttempts; i++) {
       if (!this.isProcessAlive(pid)) {
-        return;
+        return
       }
-      await new Promise((resolve) => setTimeout(resolve, pollInterval));
+      await new Promise((resolve) => setTimeout(resolve, pollInterval))
     }
     // Timeout reached — process may still be running, but we proceed with cleanup
   }
@@ -241,10 +238,10 @@ export class DaemonManager {
   // --- Accessors ---
 
   getPidFile(): string {
-    return this.pidFile;
+    return this.pidFile
   }
 
   getLogFile(): string {
-    return this.logFile;
+    return this.logFile
   }
 }

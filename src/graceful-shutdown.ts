@@ -4,28 +4,28 @@
 // Requirements: 13.1, 13.2, 13.3, 13.4, 15.4
 // ============================================================================
 
-import { unlinkSync } from "node:fs";
-import type { ConnectionManager } from "./connection-manager.ts";
-import type { StructuredLogger } from "./logger.ts";
-import type { SystemProxyManager } from "./system-proxy-manager.ts";
+import { unlinkSync } from 'node:fs'
+import type { ConnectionManager } from './connection-manager.ts'
+import type { StructuredLogger } from './logger.ts'
+import type { SystemProxyManager } from './system-proxy-manager.ts'
 
-const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000;
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000
 
 /**
  * A stoppable server — any object with a stop() method.
  */
 export interface Stoppable {
-  stop(): Promise<void>;
+  stop(): Promise<void>
 }
 
 /**
  * Options for creating a GracefulShutdown handler.
  */
 export interface GracefulShutdownOptions {
-  connectionManager: ConnectionManager;
-  logger: StructuredLogger;
-  systemProxyManager?: SystemProxyManager;
-  pidFilePath?: string;
+  connectionManager: ConnectionManager
+  logger: StructuredLogger
+  systemProxyManager?: SystemProxyManager
+  pidFilePath?: string
 }
 
 /**
@@ -38,23 +38,23 @@ export interface GracefulShutdownOptions {
  * 5. Log shutdown completion
  */
 export class GracefulShutdown {
-  private servers: Stoppable[] = [];
-  private shuttingDown = false;
+  private servers: Stoppable[] = []
+  private shuttingDown = false
 
-  private connectionManager: ConnectionManager;
-  private logger: StructuredLogger;
-  private systemProxyManager?: SystemProxyManager;
-  private pidFilePath?: string;
+  private connectionManager: ConnectionManager
+  private logger: StructuredLogger
+  private systemProxyManager?: SystemProxyManager
+  private pidFilePath?: string
 
   constructor(options: GracefulShutdownOptions) {
-    this.connectionManager = options.connectionManager;
-    this.logger = options.logger;
-    this.systemProxyManager = options.systemProxyManager;
-    this.pidFilePath = options.pidFilePath;
+    this.connectionManager = options.connectionManager
+    this.logger = options.logger
+    this.systemProxyManager = options.systemProxyManager
+    this.pidFilePath = options.pidFilePath
 
     // Register signal handlers
-    process.on("SIGINT", () => this.onSignal("SIGINT"));
-    process.on("SIGTERM", () => this.onSignal("SIGTERM"));
+    process.on('SIGINT', () => this.onSignal('SIGINT'))
+    process.on('SIGTERM', () => this.onSignal('SIGTERM'))
   }
 
   /**
@@ -62,39 +62,39 @@ export class GracefulShutdown {
    * Each server must have a stop() method that returns a Promise.
    */
   register(servers: Stoppable[]): void {
-    this.servers = servers;
+    this.servers = servers
   }
 
   /**
    * Handle a shutdown signal. Prevents double-shutdown by ignoring
    * subsequent signals after the first one is received.
    */
-  async onSignal(signal: "SIGINT" | "SIGTERM"): Promise<void> {
+  async onSignal(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
     // Prevent double-shutdown
     if (this.shuttingDown) {
-      return;
+      return
     }
-    this.shuttingDown = true;
+    this.shuttingDown = true
 
-    this.logger.info("shutdown", `Received ${signal}, starting graceful shutdown...`, {
+    this.logger.info('shutdown', `Received ${signal}, starting graceful shutdown...`, {
       signal,
-    });
+    })
 
     // 1. Stop accepting new connections on all servers
-    await this.stopServers();
+    await this.stopServers()
 
     // 2. Wait for active connections to drain (max 30 seconds)
     // ConnectionManager.gracefulShutdown handles the timeout and force-close
-    await this.drainConnections();
+    await this.drainConnections()
 
     // 3. Clean up resources
-    await this.cleanup();
+    await this.cleanup()
 
     // 4. Log shutdown completion
-    this.logger.info("shutdown", "Shutdown complete");
+    this.logger.info('shutdown', 'Shutdown complete')
 
     // Exit the process
-    process.exit(0);
+    process.exit(0)
   }
 
   /**
@@ -103,15 +103,15 @@ export class GracefulShutdown {
   private async stopServers(): Promise<void> {
     const stopPromises = this.servers.map(async (server) => {
       try {
-        await server.stop();
+        await server.stop()
       } catch (err) {
-        this.logger.error("shutdown", "Error stopping server", {
+        this.logger.error('shutdown', 'Error stopping server', {
           error: err instanceof Error ? err.message : String(err),
-        });
+        })
       }
-    });
+    })
 
-    await Promise.allSettled(stopPromises);
+    await Promise.allSettled(stopPromises)
   }
 
   /**
@@ -119,19 +119,23 @@ export class GracefulShutdown {
    * After timeout, ConnectionManager force-closes remaining connections.
    */
   private async drainConnections(): Promise<void> {
-    const activeCount = this.connectionManager.getActiveCount();
+    const activeCount = this.connectionManager.getActiveCount()
     if (activeCount > 0) {
-      this.logger.info("shutdown", `Waiting for ${activeCount} active connection(s) to complete...`, {
-        activeConnections: activeCount,
-      });
+      this.logger.info(
+        'shutdown',
+        `Waiting for ${activeCount} active connection(s) to complete...`,
+        {
+          activeConnections: activeCount,
+        },
+      )
     }
 
     try {
-      await this.connectionManager.gracefulShutdown(DEFAULT_SHUTDOWN_TIMEOUT_MS);
+      await this.connectionManager.gracefulShutdown(DEFAULT_SHUTDOWN_TIMEOUT_MS)
     } catch (err) {
-      this.logger.error("shutdown", "Error during connection draining", {
+      this.logger.error('shutdown', 'Error during connection draining', {
         error: err instanceof Error ? err.message : String(err),
-      });
+      })
     }
   }
 
@@ -144,7 +148,7 @@ export class GracefulShutdown {
     // Remove PID file
     if (this.pidFilePath) {
       try {
-        unlinkSync(this.pidFilePath);
+        unlinkSync(this.pidFilePath)
       } catch {
         // PID file may not exist — that's fine
       }
@@ -153,12 +157,12 @@ export class GracefulShutdown {
     // Restore system proxy settings
     if (this.systemProxyManager) {
       try {
-        await this.systemProxyManager.restoreSnapshot();
-        this.logger.info("shutdown", "System proxy settings restored");
+        await this.systemProxyManager.restoreSnapshot()
+        this.logger.info('shutdown', 'System proxy settings restored')
       } catch (err) {
-        this.logger.error("shutdown", "Failed to restore system proxy settings", {
+        this.logger.error('shutdown', 'Failed to restore system proxy settings', {
           error: err instanceof Error ? err.message : String(err),
-        });
+        })
       }
     }
   }

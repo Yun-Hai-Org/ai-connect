@@ -81,10 +81,10 @@ socks5://[user:pass@]host:port
 ```yaml
 rules:
   - name: google
-    match: "*.google.com"
+    match: '*.google.com'
     action: proxy
   - name: google-root
-    match: "google.com"
+    match: 'google.com'
     action: proxy
 default_action: direct
 ```

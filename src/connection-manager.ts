@@ -2,34 +2,34 @@
 // ConnectionManager - Tracks active connections and supports graceful shutdown
 // ============================================================================
 
-import type { ActiveConnection } from "./types.ts";
+import type { ActiveConnection } from './types.ts'
 
 /**
  * Callback invoked to force-close a connection during graceful shutdown.
  */
-export type CloseCallback = () => void;
+export type CloseCallback = () => void
 
 /**
  * ConnectionManager interface for tracking active connections
  * and performing graceful shutdown.
  */
 export interface ConnectionManager {
-  track(conn: ActiveConnection): void;
-  release(connId: string): void;
-  getActiveCount(): number;
-  getActiveConnections(): ActiveConnection[];
-  gracefulShutdown(timeoutMs?: number): Promise<void>;
-  isShuttingDown(): boolean;
-  onClose(connId: string, callback: CloseCallback): void;
+  track(conn: ActiveConnection): void
+  release(connId: string): void
+  getActiveCount(): number
+  getActiveConnections(): ActiveConnection[]
+  gracefulShutdown(timeoutMs?: number): Promise<void>
+  isShuttingDown(): boolean
+  onClose(connId: string, callback: CloseCallback): void
 }
 
 interface TrackedConnection {
-  connection: ActiveConnection;
-  closeCallback?: CloseCallback;
+  connection: ActiveConnection
+  closeCallback?: CloseCallback
 }
 
-const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000;
-const SHUTDOWN_POLL_INTERVAL_MS = 100;
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000
+const SHUTDOWN_POLL_INTERVAL_MS = 100
 
 /**
  * Creates a new ConnectionManager instance.
@@ -40,8 +40,8 @@ const SHUTDOWN_POLL_INTERVAL_MS = 100;
  * up to a timeout, then force close remaining.
  */
 export function createConnectionManager(): ConnectionManager {
-  const connections = new Map<string, TrackedConnection>();
-  let shuttingDown = false;
+  const connections = new Map<string, TrackedConnection>()
+  let shuttingDown = false
 
   return {
     /**
@@ -49,9 +49,9 @@ export function createConnectionManager(): ConnectionManager {
      */
     track(conn: ActiveConnection): void {
       if (shuttingDown) {
-        return;
+        return
       }
-      connections.set(conn.id, { connection: conn });
+      connections.set(conn.id, { connection: conn })
     },
 
     /**
@@ -59,28 +59,28 @@ export function createConnectionManager(): ConnectionManager {
      * or tunnel closes). Also removes any registered close callback.
      */
     release(connId: string): void {
-      connections.delete(connId);
+      connections.delete(connId)
     },
 
     /**
      * Return the number of currently active connections.
      */
     getActiveCount(): number {
-      return connections.size;
+      return connections.size
     },
 
     /**
      * Return an array of all active connections.
      */
     getActiveConnections(): ActiveConnection[] {
-      return Array.from(connections.values()).map((t) => t.connection);
+      return Array.from(connections.values()).map((t) => t.connection)
     },
 
     /**
      * Whether the manager is in shutdown mode (no new connections accepted).
      */
     isShuttingDown(): boolean {
-      return shuttingDown;
+      return shuttingDown
     },
 
     /**
@@ -88,9 +88,9 @@ export function createConnectionManager(): ConnectionManager {
      * The callback is invoked during force-close in graceful shutdown.
      */
     onClose(connId: string, callback: CloseCallback): void {
-      const tracked = connections.get(connId);
+      const tracked = connections.get(connId)
       if (tracked) {
-        tracked.closeCallback = callback;
+        tracked.closeCallback = callback
       }
     },
 
@@ -105,33 +105,33 @@ export function createConnectionManager(): ConnectionManager {
      *                    Defaults to 30 000 ms.
      */
     async gracefulShutdown(timeoutMs: number = DEFAULT_SHUTDOWN_TIMEOUT_MS): Promise<void> {
-      shuttingDown = true;
+      shuttingDown = true
 
       // If no active connections, resolve immediately
       if (connections.size === 0) {
-        return;
+        return
       }
 
-      const deadline = Date.now() + timeoutMs;
+      const deadline = Date.now() + timeoutMs
 
       // Poll until all connections are released or timeout
       while (connections.size > 0 && Date.now() < deadline) {
-        await new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_POLL_INTERVAL_MS));
+        await new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_POLL_INTERVAL_MS))
       }
 
       // Force close any remaining connections
       if (connections.size > 0) {
-        for (const [id, tracked] of connections) {
+        for (const [_id, tracked] of connections) {
           if (tracked.closeCallback) {
             try {
-              tracked.closeCallback();
+              tracked.closeCallback()
             } catch {
               // Swallow errors during force-close
             }
           }
         }
-        connections.clear();
+        connections.clear()
       }
     },
-  };
+  }
 }

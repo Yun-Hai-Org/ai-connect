@@ -1,0 +1,14 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  ci:
+    uses: Yun-Hai-Org/ci-templates/.github/workflows/standard-ci.yml@v1
+    with:
+      project-type: 'bun'
+      wecom-notify: false
+    secrets: inherit

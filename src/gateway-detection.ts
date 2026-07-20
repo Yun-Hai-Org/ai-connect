@@ -4,7 +4,7 @@
 // Requirements: 6.3, 6.4, 6.5
 // ============================================================================
 
-import type { StructuredLogger } from "./logger.ts";
+import type { StructuredLogger } from './logger.ts'
 
 /**
  * Detect the default gateway address from the system routing table.
@@ -19,34 +19,34 @@ import type { StructuredLogger } from "./logger.ts";
  * @throws Error if gateway detection fails
  */
 export async function detectGateway(logger: StructuredLogger): Promise<string> {
-  const platform = process.platform;
+  const platform = process.platform
 
-  let gateway: string | null = null;
+  let gateway: string | null = null
 
-  if (platform === "darwin") {
-    gateway = await detectGatewayMacOS();
-  } else if (platform === "linux") {
-    gateway = await detectGatewayLinux();
+  if (platform === 'darwin') {
+    gateway = await detectGatewayMacOS()
+  } else if (platform === 'linux') {
+    gateway = await detectGatewayLinux()
   } else {
     throw new Error(
       `Gateway auto-detection is not supported on platform "${platform}". ` +
-        `Please specify an upstream proxy address explicitly.`
-    );
+        `Please specify an upstream proxy address explicitly.`,
+    )
   }
 
   if (!gateway) {
     throw new Error(
-      "Failed to detect default gateway address from system routing table. " +
-        "Please specify an upstream proxy address explicitly."
-    );
+      'Failed to detect default gateway address from system routing table. ' +
+        'Please specify an upstream proxy address explicitly.',
+    )
   }
 
-  logger.info("gateway_detection", `Detected default gateway: ${gateway}`, {
+  logger.info('gateway_detection', `Detected default gateway: ${gateway}`, {
     gateway,
     platform,
-  });
+  })
 
-  return gateway;
+  return gateway
 }
 
 /**
@@ -65,31 +65,31 @@ export async function detectGateway(logger: StructuredLogger): Promise<string> {
  * ```
  */
 async function detectGatewayMacOS(): Promise<string | null> {
-  const output = await runCommand(["netstat", "-rn"]);
-  if (!output) return null;
+  const output = await runCommand(['netstat', '-rn'])
+  if (!output) return null
 
-  const lines = output.split("\n");
+  const lines = output.split('\n')
   for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("default")) continue;
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('default')) continue
 
     // Split on whitespace to get columns
-    const columns = trimmed.split(/\s+/);
+    const columns = trimmed.split(/\s+/)
     if (columns.length >= 2) {
-      const gateway = columns[1];
+      const gateway = columns[1]
       // Validate it looks like an IP address (IPv4)
       if (isIPv4Address(gateway)) {
-        return gateway;
+        return gateway
       }
       // On macOS, the gateway might have a link-local suffix like "%en0" — strip it
-      const stripped = gateway.replace(/%.*$/, "");
+      const stripped = gateway.replace(/%.*$/, '')
       if (isIPv4Address(stripped)) {
-        return stripped;
+        return stripped
       }
     }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -104,23 +104,23 @@ async function detectGatewayMacOS(): Promise<string | null> {
  * ```
  */
 async function detectGatewayLinux(): Promise<string | null> {
-  const output = await runCommand(["ip", "route"]);
-  if (!output) return null;
+  const output = await runCommand(['ip', 'route'])
+  if (!output) return null
 
-  const lines = output.split("\n");
+  const lines = output.split('\n')
   for (const line of lines) {
-    const trimmed = line.trim();
+    const trimmed = line.trim()
     // Match "default via X.X.X.X"
-    const match = trimmed.match(/^default\s+via\s+(\S+)/);
+    const match = trimmed.match(/^default\s+via\s+(\S+)/)
     if (match && match[1]) {
-      const gateway = match[1];
+      const gateway = match[1]
       if (isIPv4Address(gateway)) {
-        return gateway;
+        return gateway
       }
     }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -130,20 +130,20 @@ async function detectGatewayLinux(): Promise<string | null> {
 async function runCommand(args: string[]): Promise<string | null> {
   try {
     const proc = Bun.spawn(args, {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
 
-    const output = await new Response(proc.stdout).text();
-    const exitCode = await proc.exited;
+    const output = await new Response(proc.stdout).text()
+    const exitCode = await proc.exited
 
     if (exitCode !== 0) {
-      return null;
+      return null
     }
 
-    return output;
+    return output
   } catch {
-    return null;
+    return null
   }
 }
 
@@ -151,19 +151,19 @@ async function runCommand(args: string[]): Promise<string | null> {
  * Check if a string is a valid IPv4 address.
  */
 function isIPv4Address(str: string): boolean {
-  const parts = str.split(".");
-  if (parts.length !== 4) return false;
+  const parts = str.split('.')
+  if (parts.length !== 4) return false
 
   for (const part of parts) {
-    const num = parseInt(part, 10);
+    const num = parseInt(part, 10)
     if (isNaN(num) || num < 0 || num > 255 || String(num) !== part) {
-      return false;
+      return false
     }
   }
 
-  return true;
+  return true
 }
 
 // --- Exported helpers for testing ---
 
-export { isIPv4Address, detectGatewayMacOS, detectGatewayLinux };
+export { isIPv4Address, detectGatewayMacOS, detectGatewayLinux }
